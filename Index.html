@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lullaby</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #0a0c26; overflow: hidden; font-family: "Trebuchet MS", "Segoe UI", Arial, sans-serif; }
+  svg#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+
+  /* ambient animations */
+  .tw { animation: tw 3.2s ease-in-out infinite; }
+  @keyframes tw { 50% { opacity: .2; } }
+  .cloudDrift { animation: cloudDrift 46s linear infinite; }
+  @keyframes cloudDrift { from { transform: translateX(-140px); } to { transform: translateX(300px); } }
+  .curtain { transform-box: fill-box; transform-origin: 50% 0%; animation: curtain 7s ease-in-out infinite; }
+  .curtain.r { animation-delay: -3s; }
+  @keyframes curtain { 0%,100% { transform: skewX(-1.2deg); } 50% { transform: skewX(1.2deg); } }
+  .moonPulse { animation: moonPulse 6s ease-in-out infinite; }
+  @keyframes moonPulse { 50% { opacity: .6; } }
+  .ff { animation: ff 9s ease-in-out infinite; opacity: 0; }
+  @keyframes ff {
+    0% { transform: translate(0,0); opacity: 0; } 15% { opacity: 1; }
+    50% { transform: translate(var(--dx), var(--dy)); opacity: .9; }
+    85% { opacity: 1; } 100% { transform: translate(calc(var(--dx) * 1.8), calc(var(--dy) * .2)); opacity: 0; }
+  }
+
+  /* controls */
+  #bar {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+    background: rgba(10,12,38,.72); backdrop-filter: blur(6px);
+    border: 1px solid rgba(255,255,255,.15); border-radius: 40px; color: #fff;
+    max-width: 96vw; z-index: 10; transition: opacity .25s;
+  }
+  #bar.hidden { opacity: 0; pointer-events: none; }
+  #bar button, #bar select {
+    background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 20px;
+    padding: 8px 14px; font-size: 15px; cursor: pointer; font-family: inherit;
+  }
+  #bar select option { color: #000; }
+  #bar button:hover { background: rgba(255,255,255,.26); }
+  #seek { width: min(36vw, 420px); accent-color: #ffd27a; }
+  #corner { position: fixed; right: 0; bottom: 0; width: 70px; height: 70px; z-index: 11; opacity: 0; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff; }
+  #corner:hover { opacity: .5; }
+  @media (max-width: 640px) { #bar { gap: 6px; padding: 6px 8px; } #bar button, #bar select { padding: 7px 9px; font-size: 13px; } #seek { width: 28vw; } }
+</style>
+</head>
+<body>
+
+<svg id="scene" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262a6a"/><stop offset="1" stop-color="#47398a"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a5238"/><stop offset="1" stop-color="#4a3022"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0c1647"/><stop offset="1" stop-color="#2d3b88"/>
+    </linearGradient>
+    <radialGradient id="moonGlow"><stop offset="0" stop-color="#fff3c4" stop-opacity=".75"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></radialGradient>
+    <radialGradient id="lampGlow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".8"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="vig" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></radialGradient>
+    <path id="spk" d="M0 -6 L1.6 -1.6 L6 0 L1.6 1.6 L0 6 L-1.6 1.6 L-6 0 L-1.6 -1.6Z"/>
+    <pattern id="wp" width="90" height="90" patternUnits="userSpaceOnUse">
+      <use href="#spk" x="20" y="22" fill="#fff"/><use href="#spk" x="66" y="62" fill="#fff" transform="translate(0,0) scale(1)"/>
+      <circle cx="68" cy="20" r="2" fill="#fff"/><circle cx="22" cy="68" r="2" fill="#fff"/>
+    </pattern>
+    <clipPath id="winClip"><rect x="372" y="122" width="216" height="226" rx="6"/></clipPath>
+    <mask id="moonMask" maskUnits="userSpaceOnUse" x="470" y="140" width="100" height="100">
+      <rect x="470" y="140" width="100" height="100" fill="#fff"/><circle cx="534" cy="182" r="26" fill="#000"/>
+    </mask>
+  </defs>
+
+  <!-- WALL -->
+  <rect width="1280" height="590" fill="url(#wall)"/>
+  <rect width="1280" height="590" fill="url(#wp)" opacity=".13"/>
+
+  <!-- bunting -->
+  <g id="bunting"></g>
+
+  <!-- window -->
+  <g id="window">
+    <rect x="360" y="110" width="240" height="250" rx="10" fill="#e9d3b4"/>
+    <rect x="372" y="122" width="216" height="226" rx="6" fill="url(#sky)"/>
+    <g clip-path="url(#winClip)">
+      <circle cx="520" cy="188" r="80" fill="url(#moonGlow)" class="moonPulse"/>
+      <circle cx="520" cy="188" r="34" fill="#fff3c4" mask="url(#moonMask)" transform="translate(-14,6)"/>
+      <g fill="#fff">
+        <use href="#spk" class="tw" transform="translate(404,152) scale(.9)"/>
+        <use href="#spk" class="tw" style="animation-delay:-1s" transform="translate(440,220) scale(.7)"/>
+        <use href="#spk" class="tw" style="animation-delay:-2s" transform="translate(556,140) scale(.6)"/>
+        <use href="#spk" class="tw" style="animation-delay:-.5s" transform="translate(400,290) scale(.6)"/>
+        <use href="#spk" class="tw" style="animation-delay:-1.6s" transform="translate(470,160) scale(.5)"/>
+        <use href="#spk" class="tw" style="animation-delay:-2.4s" transform="translate(570,290) scale(.8)"/>
+        <use href="#spk" class="tw" style="animation-delay:-.8s" transform="translate(520,320) scale(.55)"/>
+      </g>
+      <g class="cloudDrift" opacity=".35" fill="#c9d4ff">
+        <ellipse cx="420" cy="260" rx="40" ry="11"/><ellipse cx="445" cy="250" rx="26" ry="12"/><ellipse cx="400" cy="254" rx="22" ry="9"/>
+      </g>
+      <path d="M372 348 L372 318 Q420 296 470 318 T588 306 L588 348Z" fill="#141c52"/>
+    </g>
+    <rect x="476" y="122" width="8" height="226" fill="#e9d3b4"/>
+    <rect x="372" y="232" width="216" height="8" fill="#e9d3b4"/>
+    <rect x="345" y="356" width="270" height="14" rx="5" fill="#d6b88f"/>
+    <!-- curtains -->
+    <rect x="316" y="88" width="330" height="9" rx="4.5" fill="#c9a46a"/>
+    <circle cx="316" cy="92" r="8" fill="#c9a46a"/><circle cx="646" cy="92" r="8" fill="#c9a46a"/>
+    <g class="curtain"><path d="M328 96 H392 Q372 240 394 374 H328 Z" fill="#7a4f9a"/>
+      <path d="M350 100 Q340 240 352 372 M370 100 Q360 240 372 372" stroke="#9a6dbd" stroke-width="3" fill="none" opacity=".7"/></g>
+    <g class="curtain r"><path d="M634 96 H570 Q590 240 568 374 H634 Z" fill="#7a4f9a"/>
+      <path d="M612 100 Q622 240 610 372 M592 100 Q602 240 590 372" stroke="#9a6dbd" stroke-width="3" fill="none" opacity=".7"/></g>
+  </g>
+
+  <!-- wall frames -->
+  <rect x="676" y="112" width="92" height="110" rx="6" fill="#e9d3b4"/>
+  <rect x="686" y="122" width="72" height="90" rx="3" fill="#1d2559"/>
+  <circle cx="722" cy="162" r="18" fill="#fff3c4"/><circle cx="730" cy="156" r="16" fill="#1d2559"/>
+  <use href="#spk" x="702" y="190" fill="#fff"/><use href="#spk" x="740" y="140" fill="#ffe27a"/>
+  <rect x="790" y="136" width="74" height="74" rx="6" fill="#e9d3b4"/>
+  <rect x="799" y="145" width="56" height="56" rx="3" fill="#ffd6e4"/>
+  <use href="#spk" x="827" y="173" fill="#ff7aa8" transform="translate(0,0) scale(1)"/>
+  <g transform="translate(827,173) scale(3.2)"><use href="#spk" fill="#ff7aa8"/></g>
+
+  <!-- shelf -->
+  <rect x="668" y="300" width="196" height="10" rx="3" fill="#b88957"/>
+  <path d="M690 310 v24 M840 310 v24" stroke="#b88957" stroke-width="6" stroke-linecap="round"/>
+  <g font-weight="bold" font-size="22" text-anchor="middle" fill="#fff">
+    <rect x="684" y="262" width="38" height="38" rx="5" fill="#ff8fa3"/><text x="703" y="289">A</text>
+    <rect x="726" y="270" width="30" height="30" rx="5" fill="#7cc6e8"/><text x="741" y="292" font-size="18">B</text>
+    <rect x="696" y="224" width="30" height="38" rx="5" fill="#ffd27a"/><text x="711" y="250" fill="#6b4a2a" font-size="18">C</text>
+  </g>
+  <rect x="800" y="274" width="34" height="26" rx="4" fill="#e58f6a"/>
+  <path d="M817 274 Q800 250 806 236 Q818 252 817 274 M817 274 Q834 246 828 232 Q816 250 817 274" fill="#6fcf7a"/>
+
+  <!-- lamp glow -->
+  <circle id="lampGlowC" cx="95" cy="470" r="260" fill="url(#lampGlow)"/>
+
+  <!-- FLOOR -->
+  <rect y="585" width="1280" height="135" fill="url(#floor)"/>
+  <rect y="578" width="1280" height="12" fill="#e6d6c2"/>
+  <g stroke="#3a2418" stroke-opacity=".35" stroke-width="2">
+    <path d="M0 625 H1280 M0 668 H1280 M0 708 H1280"/>
+    <path d="M150 590 V625 M520 590 V625 M900 590 V625 M330 625 V668 M700 625 V668 M1090 625 V668 M120 668 V708 M520 668 V708 M930 668 V708"/>
+  </g>
+  <ellipse cx="700" cy="642" rx="570" ry="42" fill="#6b4a8f" opacity=".55"/>
+  <ellipse cx="700" cy="642" rx="520" ry="34" fill="none" stroke="#c9a6ee" stroke-opacity=".45" stroke-width="3" stroke-dasharray="14 10"/>
+
+  <!-- lamp table -->
+  <rect x="48" y="540" width="112" height="12" rx="5" fill="#a87444"/>
+  <rect x="58" y="552" width="10" height="56" fill="#8a5c34"/><rect x="140" y="552" width="10" height="56" fill="#8a5c34"/>
+  <ellipse cx="104" cy="538" rx="24" ry="6" fill="#6b4a8f"/>
+  <rect x="100" y="486" width="8" height="52" fill="#6b4a8f"/>
+  <path d="M68 490 L140 490 L126 440 L82 440 Z" fill="#ffe6a8"/>
+  <path d="M68 490 L140 490 L126 440 L82 440 Z" fill="#fff" opacity=".35"/>
+
+  <!-- CRIB shadow -->
+  <ellipse cx="1085" cy="626" rx="190" ry="10" fill="#000" opacity=".28"/>
+
+  <!-- CRIB -->
+  <g id="crib">
+    <g id="cribBars"></g>
+    <rect x="-190" y="-236" width="380" height="16" rx="6" fill="#d9b27c"/>
+    <rect x="-170" y="-100" width="340" height="28" rx="12" fill="#fff0f4"/>
+    <ellipse cx="-108" cy="-104" rx="50" ry="15" fill="#ffe3ec"/>
+    <!-- teddy -->
+    <g id="teddy">
+      <ellipse cx="128" cy="-124" rx="21" ry="27" fill="#c58a52"/>
+      <circle cx="114" cy="-170" r="8" fill="#c58a52"/><circle cx="142" cy="-170" r="8" fill="#c58a52"/>
+      <circle cx="128" cy="-156" r="19" fill="#c58a52"/>
+      <ellipse cx="128" cy="-150" rx="9" ry="7" fill="#f0cf9f"/>
+      <circle cx="128" cy="-153" r="2.6" fill="#3a2418"/>
+      <circle cx="121" cy="-161" r="2" fill="#3a2418"/><circle cx="135" cy="-161" r="2" fill="#3a2418"/>
+      <path d="M118 -138 l10 5 l10 -5 l0 10 l-10 -5 l-10 5Z" fill="#e5546e"/>
+    </g>
+    <!-- lying baby -->
+    <g id="babyL" opacity="0">
+      <g id="lBody">
+        <rect x="-82" y="-142" width="136" height="44" rx="22" fill="#ffe9a8"/>
+        <path d="M-40 -140 q6 20 0 40 M-10 -140 q6 20 0 40 M20 -140 q6 20 0 40" stroke="#f3cf7a" stroke-width="3" fill="none"/>
+      </g>
+      <g transform="translate(-110,-126)"><g id="babyLHead"></g></g>
+    </g>
+    <!-- blanket -->
+    <path d="M-52 -112 Q-26 -124 0 -112 T52 -112 T104 -112 T156 -110 L158 -58 Q50 -50 -52 -58 Z" fill="#7cc6e8"/>
+    <path d="M-52 -58 Q50 -50 158 -58" stroke="#5aa9cf" stroke-width="4" fill="none"/>
+    <g fill="#fff" opacity=".9">
+      <use href="#spk" transform="translate(-20,-96) scale(1.1)"/><use href="#spk" transform="translate(30,-82) scale(.9)"/>
+      <use href="#spk" transform="translate(78,-98) scale(1.2)"/><use href="#spk" transform="translate(122,-80) scale(.8)"/>
+      <use href="#spk" transform="translate(4,-68) scale(.7)"/><use href="#spk" transform="translate(100,-66) scale(.7)"/>
+    </g>
+    <!-- front rail + lower bars -->
+    <g id="cribFront"></g>
+    <rect x="-192" y="-74" width="384" height="16" rx="6" fill="#d9b27c"/>
+    <!-- posts -->
+    <rect x="-192" y="-300" width="22" height="312" rx="8" fill="#e6c18a"/>
+    <circle cx="-181" cy="-306" r="14" fill="#e6c18a"/>
+    <rect x="170" y="-246" width="22" height="258" rx="8" fill="#e6c18a"/>
+    <circle cx="181" cy="-252" r="14" fill="#e6c18a"/>
+    <!-- rockers -->
+    <path d="M-222 8 Q0 58 222 8" stroke="#c9a06a" stroke-width="16" fill="none" stroke-linecap="round"/>
+    <!-- mobile -->
+    <path d="M-181 -312 C-181 -392 -150 -410 -92 -410" stroke="#c9a06a" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <g transform="translate(-92,-410)">
+      <g id="mobSway">
+        <circle r="7" fill="#ffd27a"/>
+        <g id="mob0"><line y1="-60" y2="-10" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+          <path d="M0 -12 a16 16 0 1 0 12 28 a13 13 0 1 1 -12 -28Z" fill="#fff3c4"/></g>
+        <g id="mob1"><line y1="-80" y2="-10" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+          <g transform="scale(2.8)"><use href="#spk" fill="#ffe27a"/></g></g>
+        <g id="mob2"><line y1="-60" y2="-6" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+          <g fill="#cfe0ff"><ellipse cx="0" cy="4" rx="20" ry="10"/><ellipse cx="-8" cy="-4" rx="10" ry="10"/><ellipse cx="8" cy="-2" rx="12" ry="11"/></g></g>
+        <g id="mob3"><line y1="-80" y2="-8" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+          <path d="M0 14 C-22 -4 -14 -22 0 -10 C14 -22 22 -4 0 14Z" fill="#ff8fb0"/></g>
+      </g>
+    </g>
+    <!-- zzz -->
+    <g fill="#d6e4ff" font-weight="bold" font-family="Trebuchet MS, Arial, sans-serif">
+      <text id="zz0" font-size="30" opacity="0">z</text>
+      <text id="zz1" font-size="24" opacity="0">z</text>
+      <text id="zz2" font-size="18" opacity="0">z</text>
+    </g>
+  </g>
+
+  <!-- MOTHER shadow -->
+  <ellipse id="mShadow" cx="240" cy="620" rx="84" ry="9" fill="#000" opacity=".3"/>
+
+  <!-- MOTHER -->
+  <g id="mother">
+    <circle cx="-34" cy="-340" r="26" fill="#5a382a"/>
+    <path d="M-38 -238 C-30 -254 30 -254 38 -238 L84 -4 Q0 14 -84 -4 Z" fill="#e58fb0"/>
+    <path d="M-84 -4 Q0 14 84 -4" stroke="#fff" stroke-opacity=".6" stroke-width="5" fill="none"/>
+    <g fill="#f7c6d9">
+      <circle cx="-40" cy="-90" r="6"/><circle cx="22" cy="-60" r="6"/><circle cx="52" cy="-110" r="5"/>
+      <circle cx="-20" cy="-30" r="5"/><circle cx="-58" cy="-40" r="5"/><circle cx="6" cy="-120" r="5"/>
+    </g>
+    <rect x="-50" y="-152" width="100" height="12" rx="6" fill="#c4577f"/>
+    <path d="M-24 -246 L0 -226 L24 -246 L16 -252 L0 -240 L-16 -252Z" fill="#fff"/>
+    <rect x="-10" y="-266" width="20" height="26" fill="#f6c8a6"/>
+    <circle cx="0" cy="-296" r="44" fill="#f6c8a6"/>
+    <path d="M-46 -296 Q-50 -354 0 -354 Q50 -354 46 -300 Q30 -332 -4 -328 Q-30 -324 -46 -296Z" fill="#5a382a"/>
+    <path d="M-46 -298 Q-54 -268 -42 -256 Q-40 -278 -40 -298Z" fill="#5a382a"/>
+    <path d="M-18 -296 q8 8 16 0 M10 -296 q8 8 16 0" stroke="#3a2418" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <path d="M-20 -308 q8 -5 16 0 M10 -308 q8 -5 16 0" stroke="#5a382a" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <circle cx="-24" cy="-282" r="7" fill="#ff9aa2" opacity=".55"/><circle cx="34" cy="-282" r="7" fill="#ff9aa2" opacity=".55"/>
+    <path d="M-2 -276 q10 9 20 0" stroke="#b24d5c" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+    <ellipse id="shoeL" cx="-26" cy="5" rx="19" ry="9" fill="#7a4f9a"/>
+    <ellipse id="shoeR" cx="26" cy="5" rx="19" ry="9" fill="#7a4f9a"/>
+  </g>
+
+  <!-- carried baby -->
+  <g id="babyC">
+    <g>
+      <ellipse cx="0" cy="0" rx="30" ry="42" fill="#ffe9a8"/>
+      <path d="M-22 -18 q22 10 44 0 M-26 2 q26 12 52 0 M-22 22 q22 10 44 0" stroke="#f3cf7a" stroke-width="3" fill="none"/>
+      <g transform="translate(0,-52)"><g id="babyCHead"></g></g>
+    </g>
+  </g>
+
+  <!-- arms -->
+  <path id="armFar" d="" stroke="#d97aa1" stroke-width="20" fill="none" stroke-linecap="round"/>
+  <path id="armNear" d="" stroke="#e58fb0" stroke-width="20" fill="none" stroke-linecap="round"/>
+  <circle id="handFar" r="11" fill="#f6c8a6"/><circle id="handNear" r="11" fill="#f6c8a6"/>
+
+  <!-- hearts -->
+  <g id="hearts" fill="#ff7aa8">
+    <path id="h0" d="M0 4 C-10 -6 -6 -14 0 -8 C6 -14 10 -6 0 4Z"/>
+    <path id="h1" d="M0 4 C-10 -6 -6 -14 0 -8 C6 -14 10 -6 0 4Z"/>
+    <path id="h2" d="M0 4 C-10 -6 -6 -14 0 -8 C6 -14 10 -6 0 4Z"/>
+  </g>
+
+  <!-- fireflies -->
+  <g id="fireflies"></g>
+
+  <!-- lights-down overlay + vignette -->
+  <rect id="nightOverlay" width="1280" height="720" fill="#080c36" opacity="0" pointer-events="none"/>
+  <rect width="1280" height="720" fill="url(#vig)" pointer-events="none"/>
+</svg>
+
+<div id="bar">
+  <button id="play">▶ Play</button>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Scene position">
+  <button id="restart" title="Restart">⟲</button>
+  <select id="dur" title="Scene length">
+    <option value="20">20s</option><option value="30">30s</option><option value="40" selected>40s</option>
+    <option value="60">60s</option><option value="90">90s</option><option value="120">120s</option>
+  </select>
+  <button id="fs" title="Fullscreen">⛶</button>
+  <button id="hide" title="Hide controls (H)">Hide</button>
+</div>
+<div id="corner" title="Show controls (H)">⋯</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const seg = (p, a, b) => sm((p - a) / (b - a));
+const R = (deg, x, y) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return { x: x * c - y * s, y: x * s + y * c }; };
+
+const FLOOR = 615, MX0 = 240, MX1 = 800, CX = 1085, CS = 0.92, ROT_END = -75;
+
+/* ---------- build static bits ---------- */
+// bunting
+(() => {
+  const cols = ['#ff8fa3', '#ffd27a', '#7cc6e8', '#b79cf0', '#8fe0b0'];
+  let line = '', flags = '', k = 0;
+  for (let s = 0; s < 4; s++) {
+    line += `M${s * 320} 28 Q${s * 320 + 160} 62 ${s * 320 + 320} 28 `;
+    for (let i = 1; i < 8; i++) {
+      const u = i / 8, x = s * 320 + u * 320, y = 28 + 68 * u * (1 - u);
+      flags += `<path d="M${x - 15} ${y} L${x + 15} ${y} L${x} ${y + 38}Z" fill="${cols[k++ % cols.length]}"/>`;
+    }
+  }
+  $('bunting').innerHTML = `<path d="${line}" stroke="#e6d6c2" stroke-width="3" fill="none"/>${flags}`;
+})();
+// crib bars
+(() => {
+  let back = '', front = '';
+  for (let x = -154; x <= 154; x += 22) back += `<rect x="${x - 3}" y="-224" width="6" height="126" rx="3" fill="#e6c18a"/>`;
+  for (let x = -166; x <= 166; x += 28) front += `<rect x="${x - 4}" y="-60" width="8" height="64" rx="4" fill="#e6c18a"/>`;
+  $('cribBars').innerHTML = back; $('cribFront').innerHTML = front;
+})();
+// fireflies
+(() => {
+  let s = '';
+  const pts = [[160,380],[300,470],[640,440],[760,520],[980,330],[1180,430],[500,560]];
+  pts.forEach(([x, y], i) => {
+    s += `<g class="ff" style="--dx:${(i % 2 ? -1 : 1) * (40 + i * 9)}px;--dy:${-30 - i * 7}px;animation-delay:${-i * 1.7}s;animation-duration:${8 + i}s">
+      <circle cx="${x}" cy="${y}" r="9" fill="#fff7a8" opacity=".25"/><circle cx="${x}" cy="${y}" r="3" fill="#fff7a8"/></g>`;
+  });
+  $('fireflies').innerHTML = s;
+})();
+// baby head markup
+function babyHead(k) {
+  return `<circle r="31" fill="#ffd9bd"/>
+  <path d="M-31 -4 A31 31 0 0 1 31 -4 Q0 -12 -31 -4Z" fill="#ff9fba"/>
+  <rect x="-32" y="-8" width="64" height="9" rx="4.5" fill="#ffd1de"/>
+  <circle cx="0" cy="-33" r="8" fill="#fff"/>
+  <ellipse cx="-20" cy="13" rx="7" ry="5" fill="#ff9aa2" opacity=".55"/><ellipse cx="20" cy="13" rx="7" ry="5" fill="#ff9aa2" opacity=".55"/>
+  <g id="${k}EL" transform="translate(-12,5)"><ellipse rx="5" ry="6.5" fill="#33201a"/><circle cx="-1.8" cy="-2" r="2" fill="#fff"/></g>
+  <g id="${k}ER" transform="translate(12,5)"><ellipse rx="5" ry="6.5" fill="#33201a"/><circle cx="-1.8" cy="-2" r="2" fill="#fff"/></g>
+  <g id="${k}Lids" opacity="0" stroke="#33201a" stroke-width="2.6" fill="none" stroke-linecap="round"><path d="M-18 5 q6 6 12 0"/><path d="M6 5 q6 6 12 0"/></g>
+  <ellipse cx="0" cy="11" rx="2" ry="1.6" fill="#f0a98a"/>
+  <path d="M-4 18 q4 4 8 0" stroke="#c2606b" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
+}
+$('babyCHead').innerHTML = babyHead('c');
+$('babyLHead').innerHTML = babyHead('l');
+
+/* ---------- state ---------- */
+let p = 0, playing = false, dragging = false, dur = 40;
+let mxCur = MX0, bobY = 0, leanDeg = 0, cribAng = 0;
+
+const mw = (x, y) => { const r = R(leanDeg, x, y); return { x: mxCur + r.x, y: FLOOR + bobY + r.y }; };
+const cribW = (lx, ly) => {
+  const a = cribAng * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const x = lx * c - (ly - 8) * s, y = lx * s + (ly - 8) * c + 8;
+  return { x: CX + CS * x, y: FLOOR + CS * y };
+};
+function drawArm(path, hand, S, H) {
+  const d = Math.hypot(H.x - S.x, H.y - S.y);
+  const cx = (S.x + H.x) / 2, cy = (S.y + H.y) / 2 + Math.min(44, d * 0.32) + 6;
+  path.setAttribute('d', `M${S.x.toFixed(1)} ${S.y.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${H.x.toFixed(1)} ${H.y.toFixed(1)}`);
+  hand.setAttribute('cx', H.x.toFixed(1)); hand.setAttribute('cy', H.y.toFixed(1));
+}
+const eyeOpen = (p, t) => {
+  let e = p < 0.78 ? lerp(1, 0.2, seg(p, 0.4, 0.78)) : lerp(0.2, 0, seg(p, 0.78, 0.9));
+  if (p < 0.6 && (t % 4.2) < 0.14) e = 0.08;
+  return e;
+};
+function setEyes(k, e) {
+  const o = Math.max(.05, e);
+  $(k + 'EL').setAttribute('transform', `translate(-12,5) scale(1,${o})`);
+  $(k + 'ER').setAttribute('transform', `translate(12,5) scale(1,${o})`);
+  $(k + 'Lids').setAttribute('opacity', clamp((0.35 - e) / 0.3));
+}
+
+/* ---------- render ---------- */
+function render(p, t) {
+  // mother walking
+  const walkRaw = clamp(p / 0.55), walk = sm(walkRaw);
+  mxCur = lerp(MX0, MX1, walk);
+  const moving = clamp(Math.min(walkRaw, 1 - walkRaw) * 10, 0, 1);
+  const ph = mxCur / 20;
+  bobY = -Math.abs(Math.sin(ph)) * 5 * moving;
+  const sway = Math.sin(ph) * 1.3 * moving;
+  const leanIn = seg(p, 0.5, 0.76), leanBack = seg(p, 0.8, 0.93);
+  leanDeg = 14 * leanIn * (1 - 0.7 * leanBack) + sway;
+  $('mother').setAttribute('transform', `translate(${mxCur.toFixed(1)},${(FLOOR + bobY).toFixed(1)}) rotate(${leanDeg.toFixed(2)})`);
+  $('mShadow').setAttribute('cx', mxCur.toFixed(1));
+  $('shoeL').setAttribute('transform', `translate(0,${(-Math.max(0, Math.sin(ph)) * 6 * moving).toFixed(1)})`);
+  $('shoeR').setAttribute('transform', `translate(0,${(-Math.max(0, -Math.sin(ph)) * 6 * moving).toFixed(1)})`);
+
+  // crib rocking
+  const amp = 3.2 * seg(p, 0.8, 0.97);
+  cribAng = amp * Math.sin(t * 2.2);
+  $('crib').setAttribute('transform', `translate(${CX},${FLOOR}) scale(${CS}) rotate(${cribAng.toFixed(3)} 0 8)`);
+
+  // mobile
+  const a = t * 0.6, rock = 4 * Math.sin(t * 1.6) + cribAng * 0.6;
+  $('mobSway').setAttribute('transform', `rotate(${rock.toFixed(2)})`);
+  const mobY = [86, 112, 90, 118];
+  for (let k = 0; k < 4; k++) {
+    const ang = a + k * Math.PI / 2, x = 48 * Math.cos(ang), s = 0.88 + 0.14 * Math.sin(ang);
+    $('mob' + k).setAttribute('transform', `translate(${x.toFixed(1)},${mobY[k]}) scale(${s.toFixed(2)})`);
+  }
+
+  // babies
+  const headW = cribW(-110, -126), offs = R(ROT_END, 0, -52);
+  const Bt = { x: headW.x - offs.x, y: headW.y - offs.y };
+  const carryW = mw(58, -170);
+  const lower = seg(p, 0.56, 0.78);
+  const B = { x: lerp(carryW.x, Bt.x, lower), y: lerp(carryW.y, Bt.y, lower) };
+  const rot = lerp(-18, ROT_END, seg(p, 0.6, 0.78));
+  const fade = seg(p, 0.755, 0.785);
+  $('babyC').setAttribute('transform', `translate(${B.x.toFixed(1)},${B.y.toFixed(1)}) rotate(${rot.toFixed(1)})`);
+  $('babyC').setAttribute('opacity', 1 - fade);
+  $('babyL').setAttribute('opacity', fade);
+  const e = eyeOpen(p, t);
+  setEyes('c', e); setEyes('l', e);
+  const br = 1 + 0.03 * Math.sin(t * 1.8);
+  $('lBody').setAttribute('transform', `translate(0,-100) scale(1,${br.toFixed(3)}) translate(0,100)`);
+
+  // arms
+  const S1 = mw(-30, -226), S2 = mw(34, -226);
+  const hb = R(rot, 28, 30), ha = R(rot, -26, 16);
+  const holdFar = { x: B.x + hb.x, y: B.y + hb.y }, holdNear = { x: B.x + ha.x, y: B.y + ha.y };
+  const rel = seg(p, 0.78, 0.9);
+  const restFar = cribW(-182, -150), restNear = mw(22, -264);
+  const HF = { x: lerp(holdFar.x, restFar.x, rel), y: lerp(holdFar.y, restFar.y, rel) };
+  const HN = { x: lerp(holdNear.x, restNear.x, rel), y: lerp(holdNear.y, restNear.y, rel) };
+  drawArm($('armFar'), $('handFar'), S1, HF);
+  drawArm($('armNear'), $('handNear'), S2, HN);
+
+  // zzz
+  const sleepAmt = seg(p, 0.88, 0.96);
+  for (let i = 0; i < 3; i++) {
+    const q = ((t * 0.28) + i / 3) % 1, el = $('zz' + i);
+    el.setAttribute('x', (-80 + q * 40 + i * 8).toFixed(1));
+    el.setAttribute('y', (-178 - q * 80).toFixed(1));
+    el.setAttribute('opacity', (Math.sin(Math.PI * q) * sleepAmt).toFixed(2));
+  }
+
+  // hearts above mother
+  const hv = seg(p, 0.8, 0.86), top = mw(0, -360);
+  for (let i = 0; i < 3; i++) {
+    const q = ((t * 0.3) + i / 3) % 1;
+    const x = top.x + (i - 1) * 24 + Math.sin(q * 6 + i) * 8, y = top.y - q * 90;
+    $('h' + i).setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${(1.1 + 0.5 * q).toFixed(2)})`);
+    $('h' + i).setAttribute('opacity', (Math.sin(Math.PI * q) * hv).toFixed(2));
+  }
+
+  // lights down
+  const dim = seg(p, 0.78, 1);
+  $('nightOverlay').setAttribute('opacity', (0.3 * dim).toFixed(3));
+  $('lampGlowC').setAttribute('opacity', ((0.95 - 0.5 * dim) * (0.93 + 0.07 * Math.sin(t * 1.7))).toFixed(3));
+}
+
+/* ---------- controls ---------- */
+const playBtn = $('play'), seek = $('seek');
+const updateBtn = () => { playBtn.textContent = playing ? '⏸ Pause' : '▶ Play'; };
+playBtn.onclick = () => { if (p >= 1) p = 0; playing = !playing; updateBtn(); };
+$('restart').onclick = () => { p = 0; playing = true; updateBtn(); };
+$('dur').onchange = e => { dur = +e.target.value; };
+seek.addEventListener('pointerdown', () => { dragging = true; });
+window.addEventListener('pointerup', () => { dragging = false; });
+seek.addEventListener('input', () => { p = seek.value / 1000; });
+$('fs').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
+const toggleBar = () => $('bar').classList.toggle('hidden');
+$('hide').onclick = toggleBar; $('corner').onclick = toggleBar;
+window.addEventListener('keydown', e => {
+  if (e.key === 'h' || e.key === 'H') toggleBar();
+  else if (e.key === ' ') { e.preventDefault(); playBtn.click(); }
+  else if (e.key === 'r' || e.key === 'R') $('restart').click();
+  else if (e.key === 'f' || e.key === 'F') $('fs').click();
+});
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing && !dragging) {
+    p = Math.min(1, p + dt / dur);
+    if (p >= 1) { playing = false; updateBtn(); }
+  }
+  if (!dragging) seek.value = Math.round(p * 1000);
+  render(p, now / 1000);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
